@@ -30,7 +30,10 @@ else:
 WHT = (255, 255, 255)
 
 # ---------- photo: warm grade ----------
-src = Image.open(CFG["image"]).convert("RGB")
+src = ImageOps.exif_transpose(Image.open(CFG["image"])).convert("RGB")
+if src.height / src.width > 880 / 1080:          # portrait photo -> crop band around focus
+    ch = round(src.width * 880 / 1080); cy = int(src.height * CFG.get("focus_y", 0.5))
+    y0 = max(0, min(src.height - ch, cy - ch // 2)); src = src.crop((0, y0, src.width, y0 + ch))
 g = ImageEnhance.Color(src).enhance(1.18)
 g = ImageEnhance.Contrast(g).enhance(1.06)
 g = ImageEnhance.Brightness(g).enhance(1.04)
