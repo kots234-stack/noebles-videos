@@ -31,6 +31,8 @@ WHT = (255, 255, 255)
 
 # ---------- photo: warm grade ----------
 src = ImageOps.exif_transpose(Image.open(CFG["image"])).convert("RGB")
+for bx in CFG.get("blur_boxes", []):          # hide logos / signage
+    reg = src.crop(tuple(bx)).filter(ImageFilter.GaussianBlur(14)); src.paste(reg, tuple(bx[:2]))
 if src.height / src.width > 880 / 1080:          # portrait photo -> crop band around focus
     ch = round(src.width * 880 / 1080); cy = int(src.height * CFG.get("focus_y", 0.5))
     y0 = max(0, min(src.height - ch, cy - ch // 2)); src = src.crop((0, y0, src.width, y0 + ch))
