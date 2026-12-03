@@ -1,0 +1,161 @@
+"""오디게 food quiz v4 — clean 'food magazine' look.
+usage: python3 food_quiz4.py cfg.json out.mp4 [t1,t2,...]   (times -> preview PNGs)
+cfg: image, audio, count, end, style(A|B), kicker, title1, title2, subtitle, options, end_title, end_q, end_cta
+"""
+import json, math, subprocess, sys
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps, ImageEnhance, ImageChops
+
+W, H, FPS = 1080, 1920, 30
+FD = "/home/claude/fonts/"
+PT = lambda w, s: ImageFont.truetype(FD + f"Pretendard-{w}.otf", s)
+GB = lambda s: ImageFont.truetype(FD + "GowunBatang-Bold.ttf", s)
+CFG = json.load(open(sys.argv[1])); OUT = sys.argv[2]
+T_COUNT, T_END = CFG.get("count", 7.0), CFG.get("end", 3.0); TOTAL = T_COUNT + T_END
+STYLE = CFG.get("style", "A")
+if STYLE == "A":
+    ACC = (255, 184, 72); HEAD = lambda s: PT("Black", s); HEAD2 = lambda s: PT("Bold", s)
+else:
+    ACC = (246, 226, 190); HEAD = lambda s: GB(s); HEAD2 = lambda s: GB(s)
+WHT = (255, 255, 255)
+
+# ---------- photo: warm grade ----------
+src = Image.open(CFG["image"]).convert("RGB")
+g = ImageEnhance.Color(src).enhance(1.18)
+g = ImageEnhance.Contrast(g).enhance(1.06)
+g = ImageEnhance.Brightness(g).enhance(1.04)
+r, gg, b = g.split()
+r = r.point(lambda v: min(255, int(v * 1.04))); b = b.point(lambda v: int(v * 0.95))
+g = Image.merge("RGB", (r, gg, b))
+
+PH_Y = 470; PW = W; PH = round(src.height * PW / src.width)
+big = g.resize((int(PW * 1.08), int(PH * 1.08)), Image.LANCZOS).filter(ImageFilter.UnsharpMask(2, 50, 2))
+
+bg = ImageOps.fit(g, (W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(40))
+bg = Image.eval(bg, lambda v: int(v * 0.30)).convert("RGBA")
+grad = Image.new("L", (1, H))
+for y in range(H): grad.putpixel((0, y), int(120 * max(0, (y - 1200) / 720)))
+bg = Image.alpha_composite(bg, Image.merge("RGBA", [Image.new("L", (W, H), 0)] * 3 + [grad.resize((W, H))]))
+
+mask = Image.new("L", (PW, PH), 255); md = ImageDraw.Draw(mask)
+FE = 70
+for i in range(FE):
+    a = int(255 * (i / FE) ** 1.5)
+    md.line((0, i, PW, i), fill=a); md.line((0, PH - 1 - i, PW, PH - 1 - i), fill=a)
+
+def photo(z):
+    cw, ch = int(PW * 1.08 / z), int(PH * 1.08 / z)
+    x0, y0 = (big.width - cw) // 2, (big.height - ch) // 2
+    return big.crop((x0, y0, x0 + cw, y0 + ch)).resize((PW, PH), Image.LANCZOS)
+
+# ---------- text helpers ----------
+def tsize(s, f):
+    l, t, r, b = ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), s, font=f); return l, t, r, b
+
+def text_layer(s, f, fill, shadow=True, pad=30):
+    l, t, r, b = tsize(s, f)
+    lay = Image.new("RGBA", (r - l + 2 * pad, b - t + 2 * pad), (0, 0, 0, 0))
+    if shadow:
+        sh = Image.new("RGBA", lay.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).text((pad - l, pad - t + 4), s, font=f, fill=(0, 0, 0, 170))
+        lay = Image.alpha_composite(lay, sh.filter(ImageFilter.GaussianBlur(9)))
+    ImageDraw.Draw(lay).text((pad - l, pad - t), s, font=f, fill=fill)
+    return lay
+
+def fit_font(s, mk, size, maxw):
+    while size > 40:
+        l, t, r, b = tsize(s, mk(size))
+        if r - l <= maxw: break
+        size -= 4
+    return mk(size)
+
+def put(im, lay, cx, cy, alpha=1.0, scale=1.0):
+    if alpha <= 0.01: return
+    if scale != 1.0: lay = lay.resize((max(1, int(lay.width * scale)), max(1, int(lay.height * scale))), Image.LANCZOS)
+    if alpha < 1: lay = lay.copy(); lay.putalpha(lay.getchannel("A").point(lambda v: int(v * alpha)))
+    im.alpha_composite(lay, (int(cx - lay.width / 2), int(cy - lay.height / 2)))
+
+def pill(s, f, fill, fg, pad=(30, 14), outline=None):
+    l, t, r, b = tsize(s, f); w, h = r - l + 2 * pad[0], b - t + 2 * pad[1]
+    lay = Image.new("RGBA", (w + 4, h + 4), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    d.rounded_rectangle((2, 2, w + 2, h + 2), h // 2, fill=fill, outline=outline, width=2 if outline else 0)
+    d.text((2 + pad[0] - l, 2 + pad[1] - t), s, font=f, fill=fg); return lay
+
+def ease(k): k = max(0, min(1, k)); return 1 - (1 - k) ** 3
+
+# ---------- static layers ----------
+KICK = pill(CFG.get("kicker", ""), PT("SemiBold", 34), (255, 255, 255, 38), (255, 255, 255, 235), (24, 10), (255, 255, 255, 90)) if CFG.get("kicker") else None
+T1 = text_layer(CFG["title1"], HEAD2(66), (255, 255, 255, 235))
+T2 = text_layer(CFG["title2"], fit_font(CFG["title2"], HEAD, 150, 960), ACC)
+SUB = text_layer(CFG["subtitle"], PT("Medium", 40), (255, 255, 255, 200))
+ENDT = text_layer(CFG["end_title"], fit_font(CFG["end_title"], HEAD, 170, 900), ACC)
+ENDQ = text_layer(CFG["end_q"], HEAD2(84), WHT)
+ENDC = pill(CFG["end_cta"], PT("Bold", 48), ACC + (255,), (25, 20, 15), (40, 18))
+
+OX0, OX1, OH, OG = 70, W - 70, 108, 20
+OPT_Y = PH_Y + PH + 40
+def opt_row(i, name, hot):
+    lay = Image.new("RGBA", (OX1 - OX0, OH), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    d.rounded_rectangle((0, 0, lay.width - 1, OH - 1), 26, fill=(255, 255, 255, 46 if hot else 26),
+                        outline=ACC + (255,) if hot else (255, 255, 255, 70), width=3 if hot else 2)
+    cx, cy, rr = 60, OH // 2, 33
+    d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=ACC)
+    f = PT("ExtraBold", 40); l, t, r, b = tsize(str(i + 1), f)
+    d.text((cx - (r - l) / 2 - l, cy - (b - t) / 2 - t), str(i + 1), font=f, fill=(25, 20, 15))
+    f2 = PT("Bold", 56); l, t, r, b = tsize(name, f2)
+    d.text((122 - l, cy - (b - t) / 2 - t), name, font=f2, fill=WHT)
+    return lay
+OPTS = [(opt_row(i, n, False), opt_row(i, n, True)) for i, n in enumerate(CFG["options"])]
+
+def ring(t):
+    R = 58; lay = Image.new("RGBA", (2 * R + 12, 2 * R + 12), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    c = R + 6; d.ellipse((6, 6, 6 + 2 * R, 6 + 2 * R), fill=(15, 12, 10, 170))
+    frac = max(0, 1 - t / T_COUNT); col = (255, 92, 72) if t >= T_COUNT - 3 else ACC
+    d.arc((10, 10, 2 + 2 * R, 2 + 2 * R), -90, -90 + 360 * frac, fill=col, width=7)
+    n = str(max(1, math.ceil(T_COUNT - t))); f = PT("Black", 62); l, tt, r, b = tsize(n, f)
+    d.text((c - (r - l) / 2 - l, c - (b - tt) / 2 - tt), n, font=f, fill=WHT)
+    return lay
+
+DARK = Image.new("RGBA", (PW, PH), (10, 8, 6, 0)); dd = ImageDraw.Draw(DARK)
+for y in range(PH): dd.line((0, y, PW, y), fill=(10, 8, 6, int(120 + 40 * (y / PH))))
+
+def frame(t):
+    im = bg.copy()
+    end = t >= T_COUNT
+    z = 1 + 0.06 * min(t, TOTAL) / TOTAL
+    p = photo(z).convert("RGBA")
+    if end:
+        k = ease((t - T_COUNT) / 0.4)
+        dk = DARK.copy(); dk.putalpha(DARK.getchannel("A").point(lambda v: int(v * k))); p = Image.alpha_composite(p, dk)
+    p.putalpha(mask)
+    im.alpha_composite(p, (0, PH_Y))
+    d = ImageDraw.Draw(im)
+    frac = min(1, t / T_COUNT)
+    d.rounded_rectangle((60, 60, W - 60, 66), 3, fill=(255, 255, 255, 60))
+    d.rounded_rectangle((60, 60, 60 + (W - 120) * frac, 66), 3, fill=(255, 92, 72) if t >= T_COUNT - 3 else ACC)
+    if KICK: put(im, KICK, W / 2, 140)
+    put(im, T1, W / 2, 225)
+    put(im, T2, W / 2, 330)
+    if not end:
+        put(im, SUB, W / 2, 432, alpha=ease(t / 0.4))
+        put(im, ring(t), W - 110, PH_Y + 90)
+    hot = int((t - 1.2) * 1.8) % len(OPTS) if 1.2 < t < T_COUNT else -1
+    for i, (o, oh) in enumerate(OPTS):
+        k = ease((t + 0.25 - i * 0.12) / 0.35)
+        put(im, oh if i == hot else o, W / 2, OPT_Y + OH / 2 + i * (OH + OG) + (1 - k) * 40, alpha=k)
+    if end:
+        k = t - T_COUNT
+        s = ease(k / 0.3); put(im, ENDT, W / 2, PH_Y + 230, alpha=s, scale=0.85 + 0.15 * s)
+        put(im, ENDQ, W / 2, PH_Y + 390, alpha=ease((k - 0.3) / 0.3))
+        q = ease((k - 0.55) / 0.3); put(im, ENDC, W / 2, PH_Y + 530, alpha=q, scale=0.9 + 0.1 * q)
+    return im.convert("RGB")
+
+if __name__ == "__main__":
+    if len(sys.argv) > 3:
+        for ts in sys.argv[3].split(","): frame(float(ts)).save(f"/home/claude/work/g4{STYLE}_{ts}.png")
+        sys.exit()
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-i", CFG["audio"], "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
+                          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", OUT + ".tmp.mp4"], stdin=subprocess.PIPE)
+    for i in range(int(TOTAL * FPS)): p.stdin.write(frame(i / FPS).tobytes())
+    p.stdin.close(); p.wait()
+    subprocess.run(["mv", OUT + ".tmp.mp4", OUT], check=True); print("done", OUT)
