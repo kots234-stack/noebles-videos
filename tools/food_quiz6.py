@@ -168,11 +168,11 @@ def frame(t):
     frac = min(1, t / T_COUNT)
     d.rounded_rectangle((60, 60, W - 60, 66), 3, fill=(255, 255, 255, 60))
     d.rounded_rectangle((60, 60, 60 + (W - 120) * frac, 66), 3, fill=(255, 140, 110) if (TICKS and t >= TICKS[-3]) or (not TICKS and t >= T_COUNT - 3) else ACC)
-    if KICK: put(im, KICK, W / 2, 140)
-    put(im, T1, W / 2, 225)
-    put(im, T2, W / 2, 330)
+    if KICK: put(im, KICK, W / 2, 118)
+    put(im, T1, W / 2, 200)
+    put(im, T2, W / 2, 345)
     if not end:
-        put(im, SUB, W / 2, 432, alpha=ease(t / 0.4))
+        if CFG.get("subtitle"): put(im, SUB, W / 2, 432, alpha=ease(t / 0.4))
         tk = [x for x in (TICKS or []) if x <= t]; rp = 1 + 0.14 * math.exp(-(t - tk[-1]) * 12) if tk else 1
         put(im, ring(t), W - 110, PH_Y + 90, scale=rp)
     hh = [h for h in HITS if h <= t and h >= OPT_T[-1] + 0.3]
