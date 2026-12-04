@@ -114,7 +114,7 @@ def ease(k): k = max(0, min(1, k)); return 1 - (1 - k) ** 3
 
 # ---------- static layers ----------
 if GHOST: GHOST = [text_layer("?", HAH(800)(520), ACC + (22,), shadow=False), text_layer("?", HAH(800)(380), ACC + (16,), shadow=False)]
-KICK = pill(CFG.get("kicker", ""), PT("SemiBold", 34), (255, 255, 255, 38), (255, 255, 255, 235), (24, 10), (255, 255, 255, 90)) if CFG.get("kicker") else None
+KICK = pill(CFG.get("kicker", ""), PT("Bold", CFG.get("kicker_size", 34)), (255, 255, 255, 38) if not CFG.get("kicker_gold") else ACC + (255,), (255, 255, 255, 235) if not CFG.get("kicker_gold") else (25, 20, 15), (30, 12), (255, 255, 255, 90)) if CFG.get("kicker") else None
 T1 = text_layer(CFG["title1"], HEAD2(66), (255, 255, 255, 235))
 T2 = text_layer(CFG["title2"], fit_font(CFG["title2"], HEAD, 156, 960), ACC)
 SUB = text_layer(CFG["subtitle"], PT("Medium", 40), (255, 255, 255, 200))
