@@ -94,7 +94,12 @@ def render(cfg, card_img, out, audio, count=7.0, end=3.0, preview=None):
     SUB = text_layer(cfg["subtitle"], GAE(74), WHT, 6)
     OPTS = [sticker(f"{i + 1}. {o}", JUA(74), STICK[i % 4]) for i, o in enumerate(cfg.get("options", []))]
     ANG = [-2.5, 1.8, -1.2, 2.2]
-    E1 = text_layer("땡!", BHS(230), RED, 14, WHT); EQ = text_layer(cfg["end_q"], BHS(118), WHT, 10)
+    _et, _es = cfg.get("end_title", "정답은?"), 230
+    while True:
+        E1 = text_layer(_et, BHS(_es), YEL, 14, BLK)
+        if E1.width <= 900 or _es <= 120: break
+        _es -= 10
+    EQ = text_layer(cfg["end_q"], BHS(118), WHT, 10)
     EC = text_layer(cfg["end_cta"], GAE(88), YEL, 7); EF = text_layer(cfg.get("end_follow", "팔로우하면 문제 계속 나옴"), JUA(52), WHT, 5)
     oy = CY + card.height + 80
 
