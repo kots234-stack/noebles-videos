@@ -105,7 +105,11 @@ def render(cfg, card_img, out, audio, count=7.0, end=3.0, preview=None):
     ANS = cfg.get("answer"); ai = cfg.get("answer_idx")
     if ANS:
         PNL = Image.new("RGBA", (940, 430), (0, 0, 0, 0)); ImageDraw.Draw(PNL).rounded_rectangle((0, 0, 939, 429), 40, fill=(15, 15, 20, 225), outline=(255, 220, 40, 255), width=6)
-        AL = text_layer("정답", BHS(96), YEL, 8); AV = sticker(ANS, BHS(140), (255, 220, 40), pad=(50, 24))
+        AL = text_layer("정답", BHS(96), YEL, 8); _as = 140
+        while True:
+            AV = sticker(ANS, BHS(_as), (255, 220, 40), pad=(50, 24))
+            if AV.width <= 860 or _as <= 70: break
+            _as -= 8
         AC = text_layer(cfg.get("answer_cta", "몇 초 만에 맞혔음? 댓글 ㄱㄱ"), GAE(64), YEL, 7)
 
     def frame(t):
