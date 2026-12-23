@@ -210,3 +210,22 @@ def card_vs(left, right, lc=(60, 120, 230), rc=(230, 70, 80)):
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=BLK, outline=YEL, width=8)
     fv = BHS(80); d.text((cx - d.textlength("VS", font=fv) / 2, cy - 52), "VS", font=fv, fill=YEL)
     return im
+
+SEG7 = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg"}
+MIRROR_DIGIT = {"0": "0", "1": "1", "2": "5", "5": "2", "8": "8"}
+def card_mirror_digital(t="15:20"):
+    W_, H_ = 900, 400; im = Image.new("RGB", (W_, H_), (18, 18, 22)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle((10, 10, W_ - 10, H_ - 10), 40, outline=(70, 70, 80), width=8)
+    dw, dh, th = 150, 260, 26; x = 80; y0 = 70; ON = (255, 60, 60); OFF = (45, 30, 32)
+    for ch in t:
+        if ch == ":":
+            for cy in (y0 + 80, y0 + 180): d.ellipse((x + 10, cy - 15, x + 40, cy + 15), fill=ON)
+            x += 60; continue
+        segs = SEG7[ch]; L, T, R, B, M = x, y0, x + dw, y0 + dh, y0 + dh // 2
+        S = {"a": (L + th, T, R - th, T + th), "d": (L + th, B - th, R - th, B), "g": (L + th, M - th // 2, R - th, M + th // 2),
+             "f": (L, T + th, L + th, M - th // 2), "b": (R - th, T + th, R, M - th // 2), "e": (L, M + th // 2, L + th, B - th), "c": (R - th, M + th // 2, R, B - th)}
+        for k, r in S.items(): d.rounded_rectangle(r, 8, fill=ON if k in segs else OFF)
+        x += dw + 40
+    im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    naive = "".join(MIRROR_DIGIT.get(c, c) for c in reversed(t))
+    return im, t, naive
